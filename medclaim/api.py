@@ -6,6 +6,9 @@ the exercises drive those modules directly rather than going over HTTP.
 """
 from __future__ import annotations
 
+import csv
+import io
+
 from fastapi import FastAPI, HTTPException, Response
 from pydantic import BaseModel
 
@@ -29,6 +32,12 @@ class StatementOut(BaseModel):
     total_adjustments_cents: int
     balance_cents: int
     lines: list[StatementLineOut]
+
+
+def cents_to_dollars(cents: int) -> str:
+    sign = "-" if cents < 0 else ""
+    absolute_cents = abs(cents)
+    return f"{sign}{absolute_cents // 100}.{absolute_cents % 100:02d}"
 
 
 @app.get("/patients/{patient_id}/statement", response_model=StatementOut)
@@ -62,6 +71,49 @@ def patient_history(patient_id: str) -> list[StatementLineOut]:
         )
         for ln in get_statement_history(patient_id)
     ]
+
+
+@app.get("/patients/{patient_id}/statement.csv")
+def patient_statement_csv(patient_id: str) -> Response:
+    stmt = build_statement(patient_id)
+    output = io.StringIO()
+    writer = csv.writer(output, lineterminator="\n")
+    writer.writerow([
+        "claim_id",
+        "service_date",
+        "charge",
+        "voided",
+        "total_charges",
+        "total_adjustments",
+        "balance",
+    ])
+    for line in stmt.lines:
+        writer.writerow([
+            line.claim_id,
+            line.service_date,
+            cents_to_dollars(line.charge_cents),
+            str(line.is_voided).lower(),
+            "",
+            "",
+            "",
+        ])
+    writer.writerow([
+        "TOTALS",
+        "",
+        "",
+        "",
+        cents_to_dollars(stmt.total_charges_cents),
+        cents_to_dollars(stmt.total_adjustments_cents),
+        cents_to_dollars(stmt.balance_cents),
+    ])
+
+    return Response(
+        content=output.getvalue(),
+        media_type="text/csv",
+        headers={
+            "Content-Disposition": f'attachment; filename="{patient_id}-statement.csv"',
+        },
+    )
 
 
 @app.get("/patients/{patient_id}/statement.txt")
