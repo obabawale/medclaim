@@ -8,3 +8,9 @@ __pycache__/
 .ruff_cache/
 .venv/
 *.egg-info/
+.vscode/
+.env/
+.env/bin/python
+.env/bin/python
+.env/bin/python3.12
+.env/bin/python3.12
